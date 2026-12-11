@@ -9,6 +9,7 @@ const sections=[
  ['ИИ-инструменты','Тексты, визуал и видео с помощью ИИ','#f0efff','#7461d4','M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z M20 2v4 M18 4h4']
 ];
 let articles=[];
+let requiresLogin=true;
 let loadError=false;
 const vectors=new Map();
 function prepareArticle(row){
@@ -33,7 +34,7 @@ function rank(q){const tokens=[...new Set(words(q))],v=Array(30).fill(0);for(con
 }
 const score=vectors.get(a.id).reduce((r,x,j)=>r+x*v[j]/(norm||1),0)+.45*hit/tokens.length+.65*tokens.filter(w=>title.includes(w)).length/tokens.length;return {a,score,hit}}).filter(r=>r.hit&&r.score>.26).sort((a,b)=>b.score-a.score).slice(0,4)}
 function showResults(q){document.querySelector('#question').value=q;const res=rank(q),el=document.querySelector('#results');if(!res.length){if(!articles.length){el.innerHTML='<div class="notice">В базе пока нет статей. <a href="#new">Добавить первую статью</a></div>';return}el.innerHTML='<div class="notice">В базе не нашлось ответа. Уточните вопрос или выберите раздел ниже.</div>';return}const a=res[0].a,w=words(q);const paragraphs=a.body.split(/\n\s*\n/);const ranked=paragraphs.map((p,i)=>({p,i,s:w.filter(t=>words(p).includes(t)).length})).sort((x,y)=>y.s-x.s||x.i-y.i);el.innerHTML='<div class="answer"><h2>Из материалов базы</h2><p>'+esc(ranked[0].p)+'</p><a href="#article/'+a.groups[0]+'/'+a.id+'">'+esc(a.title)+'</a>'+(a.status!=='approved'?'<div class="sub">Материал на согласовании</div>':'')+'</div>'+(res.length>1?'<h2>По теме</h2><div class="rows">'+res.slice(1).map(r=>row(r.a,r.a.groups[0])).join('')+'</div>':'')}
-function render(){const [route,raw,id]=location.hash.slice(1).split('/'),g=Number(raw),s=sections[g],a=articles.find(x=>x.id===id);if(loadError){main.innerHTML='<div class="wide notice">Не удалось загрузить базу. <button id="retry">Повторить</button></div>';document.querySelector('#retry').onclick=load;return}if(route==='edit'&&a){editor(String(a.section),a);return}if(route==='new'){editor(raw);return}if(route==='section'&&s){main.innerHTML='<section class="wide"><a class="crumb" href="#sections">Все разделы</a>'+icon(g)+'<h1>'+s[0]+'</h1><p>'+s[1]+'</p><a class="navbtn section-add" href="#new/'+g+'">+ Добавить статью</a><div class="rows">'+(articles.some(a=>a.section===g)?'':'<p class="empty">В этом разделе пока нет статей.</p>')+articles.filter(a=>a.groups.includes(g)).map(a=>row(a,g)).join('')+'</div></section>'}else if(route==='article'&&a){main.innerHTML='<article class="wide article"><a class="crumb" href="#section/'+a.section+'">Раздел / '+sections[a.section][0]+'</a><a class="edit-link" href="#edit/'+a.section+'/'+a.id+'">Редактировать</a><h1>'+esc(a.title)+'</h1>'+a.body.split(/\n\s*\n/).map(p=>'<p>'+esc(p)+'</p>').join('')+'</article>'}else{home();if(route==='search'){try{showResults(decodeURIComponent(raw||''))}catch{}}if(route==='sections'){document.querySelector('#sections').scrollIntoView();return}if(route==='ask')document.querySelector('#question').focus()}scrollTo({top:0,behavior:'instant'})}
+function render(){if(requiresLogin){login();return}const [route,raw,id]=location.hash.slice(1).split('/'),g=Number(raw),s=sections[g],a=articles.find(x=>x.id===id);if(loadError){main.innerHTML='<div class="wide notice">Не удалось загрузить базу. <button id="retry">Повторить</button></div>';document.querySelector('#retry').onclick=load;return}if(route==='edit'&&a){editor(String(a.section),a);return}if(route==='new'){editor(raw);return}if(route==='section'&&s){main.innerHTML='<section class="wide"><a class="crumb" href="#sections">Все разделы</a>'+icon(g)+'<h1>'+s[0]+'</h1><p>'+s[1]+'</p><a class="navbtn section-add" href="#new/'+g+'">+ Добавить статью</a><div class="rows">'+(articles.some(a=>a.section===g)?'':'<p class="empty">В этом разделе пока нет статей.</p>')+articles.filter(a=>a.groups.includes(g)).map(a=>row(a,g)).join('')+'</div></section>'}else if(route==='article'&&a){main.innerHTML='<article class="wide article"><a class="crumb" href="#section/'+a.section+'">Раздел / '+sections[a.section][0]+'</a><a class="edit-link" href="#edit/'+a.section+'/'+a.id+'">Редактировать</a><h1>'+esc(a.title)+'</h1>'+a.body.split(/\n\s*\n/).map(p=>'<p>'+esc(p)+'</p>').join('')+'</article>'}else{home();if(route==='search'){try{showResults(decodeURIComponent(raw||''))}catch{}}if(route==='sections'){document.querySelector('#sections').scrollIntoView();return}if(route==='ask')document.querySelector('#question').focus()}scrollTo({top:0,behavior:'instant'})}
 
 function editor(raw,article){
  const group=raw===undefined?'':raw;
@@ -67,9 +68,27 @@ function editor(raw,article){
    finally{button.disabled=false;button.textContent=saveLabel}
  };
 }
+function login(){
+ main.innerHTML='<section class="wide"><h1>Вход в базу знаний</h1><form class="editor"><label>Пароль<input type="password" name="password" autocomplete="current-password" required></label><div class="feedback" role="alert"></div><button>Войти</button></form></section>';
+ const form=main.querySelector('form');
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const button=form.querySelector('button'),message=form.querySelector('.feedback');
+  button.disabled=true;
+  try{
+   const response=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:form.elements.password.value})});
+   if(!response.ok){message.textContent=(await response.json()).error;return}
+   requiresLogin=false;
+   await load();
+  }catch{message.textContent='Не удалось войти. Попробуйте ещё раз.'}
+  finally{button.disabled=false}
+ };
+}
 async function load(){
  try{
   const res=await fetch('/api/articles',{cache:'no-store'});
+  requiresLogin=res.status===401;
+  if(requiresLogin){render();return}
   if(!res.ok)throw Error();
   articles=(await res.json()).map(prepareArticle);
   loadError=false;
