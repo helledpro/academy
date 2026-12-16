@@ -4,3 +4,39 @@
 .edit-link{float:right;color:var(--brand-purple);font-size:14px;font-weight:700}.actions{display:flex;align-items:center;gap:20px}.actions a{color:#526076}
 
 .brand{min-width:0;width:180px}.brand img{display:block;width:100%;height:auto}.navbtn{flex-shrink:0}@media(max-width:600px){.brand{width:148px;flex-shrink:1}.navbtn{padding-inline:13px}}
+.article-nav,.article-nav button {font-size:14px;font-weight:700}
+.article-nav {display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;margin-bottom:24px;color:var(--brand-purple)}
+.article-nav a:first-child{margin-right:auto}
+.remove {color:#b02940;background:none;border:0;padding:7px 0}
+.article dialog{border:0;border-radius:20px;max-width:min(440px,92vw);padding:26px;color:inherit;overflow-wrap:anywhere}
+.article dialog::backdrop{background:#1b103455}
+.article dialog h2{font-size:26px;letter-spacing:-.04em}
+.article dialog .actions{justify-content:flex-end;gap:8px;margin-top:22px}
+.article dialog button{padding:10px 15px;border-radius:12px;border:0;font:inherit;font-weight:700}
+.cancel{background:#f2eff7;color:#352957}
+.confirm-remove{background:#b02940;color:white}
+.reader,.article h1,.row{overflow-wrap:anywhere}
+.reader:not(.ql-container){white-space:pre-wrap}
+.compose,.editor>*,.editor{min-width:0}
+.editor{grid-template-columns:minmax(0,1fr)}
+.compose .tools{margin-top:7px;border-radius:12px 12px 0 0;background:#faf9fd;display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-color:#c8d1df}
+.tools.ql-toolbar button{width:32px;height:32px;padding:6px;border-radius:6px}
+.tools.ql-toolbar button:hover,.tools.ql-toolbar button.ql-active{background:#ece5fc}
+.tools.ql-toolbar .ql-picker.ql-size{width:144px}
+.tools.ql-toolbar .ql-picker.ql-size .ql-picker-label::before,.tools.ql-toolbar .ql-picker.ql-size .ql-picker-item::before{content:attr(data-label);font-size:14px}
+.tools.ql-toolbar select.ql-size{display:none}
+.tools .ql-picker-options{background:white}
+.ql-container.ql-snow{font:inherit;height:auto}
+.writing.ql-container{border-radius:0 0 12px 12px;border-color:#c8d1df}
+.writing .ql-editor{min-height:240px;padding:16px}
+.reader.ql-container{border:0}
+.reader .ql-editor{padding:0}
+.ql-editor{line-height:1.55;overflow-wrap:anywhere}
+.article .ql-editor p{margin:0;white-space:pre-wrap}
+.ql-editor h2,.ql-editor h3{margin:12px 0 6px;line-height:1.25;letter-spacing:-.035em}
+.ql-editor .ql-size-huge{font-size:2em}
+.ql-editor .ql-size-small{font-size:.875em}
+.ql-editor .ql-size-large{font-size:1.35em}
+.ql-editor li{white-space:pre-wrap}
+.editor .actions{flex-wrap:wrap}
+@media(max-width:600px){.editor{padding:14px}.article-nav a:first-child{width:100%}.article-nav{margin-bottom:12px}.tools.ql-toolbar .ql-picker.ql-size{width:133px}}

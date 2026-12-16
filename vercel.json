@@ -1,1 +1,5 @@
-{"framework":null,"outputDirectory":"web","buildCommand":null}
+{
+  "framework": null,
+  "outputDirectory": "web",
+  "buildCommand": "cp node_modules/quill/dist/quill.js node_modules/quill/dist/quill.snow.css node_modules/quill/LICENSE web/"
+}

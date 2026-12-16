@@ -34,29 +34,149 @@ function rank(q){const tokens=[...new Set(words(q))],v=Array(30).fill(0);for(con
 }
 const score=vectors.get(a.id).reduce((r,x,j)=>r+x*v[j]/(norm||1),0)+.45*hit/tokens.length+.65*tokens.filter(w=>title.includes(w)).length/tokens.length;return {a,score,hit}}).filter(r=>r.hit&&r.score>.26).sort((a,b)=>b.score-a.score).slice(0,4)}
 function showResults(q){document.querySelector('#question').value=q;const res=rank(q),el=document.querySelector('#results');if(!res.length){if(!articles.length){el.innerHTML='<div class="notice">В базе пока нет статей. <a href="#new">Добавить первую статью</a></div>';return}el.innerHTML='<div class="notice">В базе не нашлось ответа. Уточните вопрос или выберите раздел ниже.</div>';return}const a=res[0].a,w=words(q);const paragraphs=a.body.split(/\n\s*\n/);const ranked=paragraphs.map((p,i)=>({p,i,s:w.filter(t=>words(p).includes(t)).length})).sort((x,y)=>y.s-x.s||x.i-y.i);el.innerHTML='<div class="answer"><h2>Из материалов базы</h2><p>'+esc(ranked[0].p)+'</p><a href="#article/'+a.groups[0]+'/'+a.id+'">'+esc(a.title)+'</a>'+(a.status!=='approved'?'<div class="sub">Материал на согласовании</div>':'')+'</div>'+(res.length>1?'<h2>По теме</h2><div class="rows">'+res.slice(1).map(r=>row(r.a,r.a.groups[0])).join('')+'</div>':'')}
-function render(){if(requiresLogin){login();return}const [route,raw,id]=location.hash.slice(1).split('/'),g=Number(raw),s=sections[g],a=articles.find(x=>x.id===id);if(loadError){main.innerHTML='<div class="wide notice">Не удалось загрузить базу. <button id="retry">Повторить</button></div>';document.querySelector('#retry').onclick=load;return}if(route==='edit'&&a){editor(String(a.section),a);return}if(route==='new'){editor(raw);return}if(route==='section'&&s){main.innerHTML='<section class="wide"><a class="crumb" href="#sections">Все разделы</a>'+icon(g)+'<h1>'+s[0]+'</h1><p>'+s[1]+'</p><a class="navbtn section-add" href="#new/'+g+'">+ Добавить статью</a><div class="rows">'+(articles.some(a=>a.section===g)?'':'<p class="empty">В этом разделе пока нет статей.</p>')+articles.filter(a=>a.groups.includes(g)).map(a=>row(a,g)).join('')+'</div></section>'}else if(route==='article'&&a){main.innerHTML='<article class="wide article"><a class="crumb" href="#section/'+a.section+'">Раздел / '+sections[a.section][0]+'</a><a class="edit-link" href="#edit/'+a.section+'/'+a.id+'">Редактировать</a><h1>'+esc(a.title)+'</h1>'+a.body.split(/\n\s*\n/).map(p=>'<p>'+esc(p)+'</p>').join('')+'</article>'}else{home();if(route==='search'){try{showResults(decodeURIComponent(raw||''))}catch{}}if(route==='sections'){document.querySelector('#sections').scrollIntoView();return}if(route==='ask')document.querySelector('#question').focus()}scrollTo({top:0,behavior:'instant'})}
+function render(){if(requiresLogin){login();return}const [route,raw,id]=location.hash.slice(1).split('/'),g=Number(raw),s=sections[g],a=articles.find(x=>x.id===id);if(loadError){main.innerHTML='<div class="wide notice">Не удалось загрузить базу. <button id="retry">Повторить</button></div>';document.querySelector('#retry').onclick=load;return}if(route==='edit'&&a){editor(String(a.section),a);return}if(route==='new'){editor(raw);return}if(route==='section'&&s){main.innerHTML='<section class="wide"><a class="crumb" href="#sections">Все разделы</a>'+icon(g)+'<h1>'+s[0]+'</h1><p>'+s[1]+'</p><a class="navbtn section-add" href="#new/'+g+'">+ Добавить статью</a><div class="rows">'+(articles.some(a=>a.section===g)?'':'<p class="empty">В этом разделе пока нет статей.</p>')+articles.filter(a=>a.groups.includes(g)).map(a=>row(a,g)).join('')+'</div></section>'}else if(route==='article'&&a){showArticle(a)}else{home();if(route==='search'){try{showResults(decodeURIComponent(raw||''))}catch{}}if(route==='sections'){document.querySelector('#sections').scrollIntoView();return}if(route==='ask')document.querySelector('#question').focus()}scrollTo({top:0,behavior:'instant'})}
+
+function articleData({id,section,title,body,ops}) {
+  return {id,section,title,body,ops};
+}
+
+function richText(node, article, toolbar) {
+  const quill = new Quill(node, {
+    theme:'snow',
+    readOnly:!toolbar,
+    formats:['size','bold','italic','underline','strike','list','header'],
+    modules:{ toolbar:toolbar || false }
+  });
+  if(article?.ops) quill.setContents(article.ops);
+  else if(article) quill.setText(article.body);
+  if(toolbar) {
+    quill.root.setAttribute('role','textbox');
+    quill.root.setAttribute('aria-multiline','true');
+    quill.root.setAttribute('aria-label','Текст статьи');
+    quill.history.clear();
+  }
+  return quill;
+}
+
+function showArticle(article) {
+  main.innerHTML=`
+    <article class="wide article">
+      <div class="article-nav">
+        <a href="#section/${article.section}">Раздел / ${sections[article.section][0]}</a>
+        <a href="#edit/${article.section}/${article.id}">Редактировать</a>
+        <button class="remove">Удалить</button>
+      </div>
+      <h1>${esc(article.title)}</h1>
+      <div class="reader"></div>
+      <dialog aria-labelledby="remove-title">
+        <h2 id="remove-title">Удалить статью?</h2>
+        <p>"${esc(article.title)}" исчезнет из раздела и поиска. Восстановить её на сайте будет нельзя.</p>
+        <div role="alert" class="feedback"></div>
+        <div class="actions">
+          <button class="cancel" autofocus>Отмена</button>
+          <button class="confirm-remove">Удалить статью</button>
+        </div>
+      </dialog>
+    </article>`;
+  const reader=main.querySelector('.reader');
+  if(article.ops) richText(reader,article);
+  else reader.textContent=article.body;
+  const dialog=main.querySelector('dialog');
+  const confirm=dialog.querySelector('.confirm-remove');
+  const cancel=dialog.querySelector('.cancel');
+  const error=dialog.querySelector('.feedback');
+  main.querySelector('.remove').onclick=()=>dialog.showModal();
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=event=>{if(confirm.disabled)event.preventDefault()};
+  confirm.onclick=async()=>{
+    confirm.disabled=cancel.disabled=true;
+    error.textContent='';
+    try {
+      const response=await fetch('/api/articles',{
+        method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify(articleData(article))
+      });
+      if(response.status===409){
+        error.textContent='Статья изменилась. Обновите страницу и проверьте новую версию.';
+        return;
+      }
+      if(response.status!==204) throw Error();
+      articles=articles.filter(row=>row.id!==article.id);
+      vectors.delete(article.id);
+      if(dialog.isConnected){
+        dialog.close();
+        location.replace('#section/'+article.section);
+      } else if(!main.querySelector('.editor')) render();
+    }catch{
+      error.textContent='Не удалось подтвердить удаление. Обновите страницу и проверьте список статей.';
+    }finally{
+      confirm.disabled=cancel.disabled=false;
+    }
+  };
+}
 
 function editor(raw,article){
- const group=raw===undefined?'':raw;
- main.innerHTML='<section class="wide"><a class="crumb" href="#sections">Все разделы</a><h1>'+(article?'Редактирование статьи':'Новая статья')+'</h1><form class="editor"><label>Раздел<select name="section" required><option value="">Выберите раздел</option>'+sections.map((s,i)=>'<option value="'+i+'" '+(String(i)===group?'selected':'')+'>'+s[0]+'</option>').join('')+'</select></label><label>Название<input name="title" maxlength="180" required></label><label>Текст статьи<textarea name="body" maxlength="50000" required></textarea></label><div class="feedback" role="alert"></div><div class="actions"><button>'+(article?'Сохранить изменения':'Сохранить статью')+'</button>'+(article?'<a href="#article/'+article.section+'/'+article.id+'">Отмена</a>':'')+'</div></form></section>';
+ const group=raw??'';
+ main.innerHTML=`
+ <section class="wide">
+  <a class="crumb" href="#sections">Все разделы</a>
+  <h1>${article?'Редактирование статьи':'Новая статья'}</h1>
+  <form class="editor">
+    <label>Раздел<select name="section" required>
+      <option value="">Выберите раздел</option>
+      ${sections.map((s,i)=>`<option value="${i}" ${String(i)===group?'selected':''}>${s[0]}</option>`).join('')}
+    </select></label>
+    <label>Название<input name="title" maxlength="180" required></label>
+    <div class="compose">
+      <strong>Текст статьи</strong>
+      <div class="tools" role="toolbar" aria-label="Оформление текста">
+        <select class="ql-size" aria-label="Размер текста">
+          <option value="small">Мелкий</option>
+          <option selected>Обычный</option>
+          <option value="large">Крупный</option>
+          <option value="huge">Очень крупный</option>
+        </select>
+        <button type="button" class="ql-header" value="2" title="Заголовок"></button>
+        <button type="button" class="ql-header" value="3" title="Подзаголовок"></button>
+        <button type="button" class="ql-bold" title="Жирный"></button>
+        <button type="button" class="ql-italic" title="Курсив"></button>
+        <button type="button" class="ql-underline" title="Подчёркнутый"></button>
+        <button type="button" class="ql-strike" title="Зачёркнутый"></button>
+        <button type="button" class="ql-list" value="ordered" title="Нумерованный список"></button>
+        <button type="button" class="ql-list" value="bullet" title="Маркированный список"></button>
+        <button type="button" class="ql-clean" title="Убрать оформление"></button>
+      </div>
+      <div class="writing"></div>
+    </div>
+    <div class="feedback" role="alert"></div>
+    <div class="actions">
+     <button type="submit">${article?'Сохранить изменения':'Сохранить статью'}</button>
+     <a href="${article?'#article/'+article.section+'/'+article.id:'#sections'}">Отмена</a>
+    </div>
+  </form>
+ </section>`;
  scrollTo(0,0);
- const form=main.querySelector('form'),button=form.querySelector('button');
+ const form=main.querySelector('form'),button=form.querySelector('button[type=submit]');
+ const toolbar=form.querySelector('.tools');
+ const quill=richText(form.querySelector('.writing'),article,toolbar);
+ toolbar.querySelectorAll('button[title]').forEach(b=>b.setAttribute('aria-label',b.title));
+ toolbar.querySelector('.ql-picker-label').setAttribute('aria-label','Размер текста');
  const id=article?.id ?? crypto.randomUUID();
  const saveLabel=button.textContent;
- if(article){
-   form.elements.title.value=article.title;
-   form.elements.body.value=article.body;
- }
+ if(article)form.elements.title.value=article.title;
  form.onsubmit=async e=>{
    e.preventDefault();
-   const title=form.elements.title.value.trim(),body=form.elements.body.value.trim();
+   const title=form.elements.title.value.trim(),body=quill.getText().trim();
    const message=form.querySelector('.feedback');
+   const ops=quill.getContents().ops;
    if(!title||!body){message.textContent='Заполните название и текст статьи.';return}
+   if(body.length>50000||ops.length>50000||JSON.stringify(ops).length>500000){
+     message.textContent='Сократите текст до 50 000 знаков или упростите оформление.';return;
+   }
    button.disabled=true;button.textContent='Сохраняем…';message.textContent='';
    try{
-     const response=await fetch('/api/articles',{method:article?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,section:Number(form.elements.section.value),title,body,previous:article?{section:article.section,title:article.title,body:article.body}:undefined})});
-     if(response.status===409 && article){
-       message.textContent='Статья уже изменилась в другой вкладке. Скопируйте свои правки и обновите страницу, чтобы открыть последнюю версию.';
+     const response=await fetch('/api/articles',{method:article?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,section:Number(form.elements.section.value),title,body,ops,previous:article?articleData(article):undefined})});
+     if([404,409].includes(response.status) && article){
+       message.textContent='Статья изменилась или удалена. Скопируйте свои правки и обновите страницу.';
        return;
      }
      if(!response.ok)throw Error();
