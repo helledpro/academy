@@ -1,25 +1,43 @@
 import {
   get,
+  head,
   put,
   BlobNotFoundError,
   BlobPreconditionFailedError,
 } from '@vercel/blob';
+import { isDeepStrictEqual } from 'node:util';
 import { authorized, sameOrigin } from '../lib/auth.js';
 
 const pathname = 'academy/articles.json';
 
-async function readCatalog() {
+async function readCatalog(attempt = 0) {
   let result;
+  let metadata;
+  // On retry obtain the storage token before reading, so a concurrent
+  // write after this point will fail the conditional put.
+  if (attempt > 0) {
+    try {
+      metadata = await head(pathname);
+    } catch (error) {
+      if (!(error instanceof BlobNotFoundError)) throw error;
+    }
+  }
   try {
-    result = await get(pathname, { access: 'private', useCache: false });
+    result = await get(pathname, { access: 'private', useCache: false, headers: { 'Accept-Encoding': 'identity' } });
   } catch (error) {
     if (!(error instanceof BlobNotFoundError)) throw error;
   }
   if (!result) return { rows: [], etag: null };
-  return {
-    rows: await new Response(result.stream).json(),
-    etag: result.blob.etag,
-  };
+  const rows = await new Response(result.stream).json();
+  const raw = result.blob.etag;
+  const token = value => value?.replace(/^W\//, '').replace(/^"(.*)"$/, '$1');
+  if (metadata?.etag && raw && token(metadata.etag) !== token(raw)) {
+    return { retry: true };
+  }
+  const version = metadata?.etag || raw;
+  const etag = attempt >= 2 ? token(version) : version;
+  if (!etag) throw new Error('Missing catalog version');
+  return { rows, etag };
 }
 
 const allowedFormats = {
@@ -74,7 +92,7 @@ const same = (a, b) =>
   a.section === b.section &&
   a.title === b.title &&
   a.body === b.body &&
-  JSON.stringify(a.ops) === JSON.stringify(b.ops);
+  isDeepStrictEqual(a.ops, b.ops);
 
 export default async function articles(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -114,7 +132,8 @@ export default async function articles(req, res) {
   }
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
-      const { rows, etag } = await readCatalog();
+      const { rows, etag, retry } = await readCatalog(attempt);
+      if (retry) continue;
       if (req.method === 'GET') return res.json(rows);
       const current = rows.find((row) => row.id === article.id);
       let next;
@@ -153,5 +172,5 @@ export default async function articles(req, res) {
   } catch {
     return res.status(503).json({ error: 'Хранилище статей недоступно.' });
   }
-  return res.status(409).end();
+  return res.status(503).json({ error: 'Не удалось записать изменения. Повторите попытку.' });
 }

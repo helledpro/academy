@@ -96,7 +96,21 @@ function showArticle(article) {
         method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify(articleData(article))
       });
       if(response.status===409){
-        error.textContent='Статья изменилась. Обновите страницу и проверьте новую версию.';
+        if(!dialog.isConnected) return;
+        dialog.close();
+        vectors.clear();
+        await load();
+        if(main.querySelector('.article')){
+          const notice=document.createElement('p');
+          notice.className='notice';
+          notice.setAttribute('role','alert');
+          notice.textContent='Статья изменилась. Проверьте обновлённую версию перед удалением.';
+          main.querySelector('.article-nav').after(notice);
+        }
+        return;
+      }
+      if(response.status===503){
+        error.textContent='Хранилище не подтвердило удаление. Попробуйте ещё раз.';
         return;
       }
       if(response.status!==204) throw Error();
