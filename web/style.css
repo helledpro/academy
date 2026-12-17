@@ -40,3 +40,17 @@
 .ql-editor li{white-space:pre-wrap}
 .editor .actions{flex-wrap:wrap}
 @media(max-width:600px){.editor{padding:14px}.article-nav a:first-child{width:100%}.article-nav{margin-bottom:12px}.tools.ql-toolbar .ql-picker.ql-size{width:133px}}
+
+.media-note{display:block;color:#656078;font-size:13px;margin:9px 0 0}
+.ql-editor img{display:block;max-width:100%;height:auto;margin:16px auto;border-radius:12px}
+.article .guide .ql-editor{font-size:17px;line-height:1.72}
+.article .guide .ql-editor strong{color:#361886}
+.article .guide .ql-editor h2,.article .guide .ql-editor h3{margin:1.4em 0 .45em;line-height:1.28;letter-spacing:-.02em;scroll-margin-top:90px}
+.article .guide .ql-editor h2{font-size:clamp(23px,3vw,29px);border-top:1px solid #e8e1f4;padding-top:1em}
+.article .guide .ql-editor h3{font-size:21px}
+.article .guide .ql-editor p+p:not(:has(br)){margin-top:.45em}
+.route-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:8px;margin:26px 0;padding:14px;background:#f5f1ff;border-radius:20px}
+.route-map button{display:flex;align-items:center;text-align:left;gap:12px;font:inherit;font-weight:700;font-size:14px;line-height:1.4;border:1px solid #ece6fa;border-radius:12px;background:white;padding:13px;color:#271a46;cursor:pointer;overflow-wrap:anywhere}
+.route-map button:hover,.route-map button:focus-visible{border-color:var(--brand-purple);color:var(--brand-purple)}
+.route-map b{display:grid;place-items:center;flex:none;width:32px;height:32px;background:var(--brand-purple);color:white;border-radius:50%;font-size:13px}
+@media(max-width:600px){.article .guide .ql-editor{font-size:16px}.route-map{padding:9px}}

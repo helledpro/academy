@@ -40,15 +40,127 @@ function articleData({id,section,title,body,ops}) {
   return {id,section,title,body,ops};
 }
 
+function isGuide(article) {
+  if(!article)return false;
+  const intro=article.title+' '+article.body.slice(0,180);
+  return /нов\S*\s+клиент|маршрут.*клиент/i.test(intro) ||
+    (/регламент/i.test(intro) && (articles.filter(a=>/регламент/i.test(a.title)).length<=1 ||
+      (/бриф/i.test(article.body) && /запуск/i.test(article.body) && /клиент/i.test(article.body))));
+}
+
+// Layer styles onto existing ranges without rewriting the text or the saved version.
+function styleGuide(q) {
+  const Delta=Quill.import('delta');
+  const changes=new Delta();
+  let end=0;
+  function apply(index,length,attrs){
+    if(index<end || !length)return;
+    changes.retain(index-end).retain(length,attrs);
+    end=index+length;
+  }
+  let offset=0;
+  const lines=q.getContents().ops.map(op=>typeof op.insert==='string'?op.insert:'\uFFFC').join('').split('\n');
+  for(const [i,line] of lines.entries()){
+    const s=line.trim();
+    const next=lines[i+1]?.trim();
+    const numbered=/^(?:\d{1,2}[.)]|этап\s+\d+|шаг\s+\d+|[1-9]️?⃣)\s*/i.test(s);
+    if(i===lines.length-1 && !s)break;
+    const format=q.getFormat(offset,0);
+    const heading=!format.list && !format.header && !line.includes('\uFFFC') && s && s.length<100 && !/^[•—–-]/.test(s) &&
+      (numbered || /^#{1,3}\s/.test(s) || /:$/.test(s) ||
+      (s.length>4 && /[А-ЯЁ]/.test(s) && s===s.toUpperCase()) ||
+      ((!i || !lines[i-1].trim()) && next && !/[.!?;,]$/.test(s) && s.length<72));
+    if(heading){
+      apply(offset,line.length,{bold:true});
+      apply(offset+line.length,1,{header:numbered || !i ? 2 : 3});
+    }else{
+      const pattern=/^[^:]{2,44}:|(?:в течение\s+)?(?:\d+(?:[–—-]\d+)?|одного)\s*(?:(?:рабоч|календарн)\S*\s+)?(?:час[а-я]*|минут[а-я]*|дн[а-я]*|день|суток|недел[а-я]*|месяц[а-я]*|%|₽)|обязательно|запрещено|нельзя|важно|первый контакт|отдел продаж|специалист[а-я]*|тимлид[а-я]*|вторая оплата|второй оплаты/giu;
+      for(const m of line.matchAll(pattern)) apply(offset+m.index,m[0].length,{bold:true});
+    }
+    offset+=line.length+1;
+  }
+  if(changes.length()) q.updateContents(changes,'silent');
+}
+
+function guideMap(reader){
+  reader.classList.add('guide');
+  const all=[...reader.querySelectorAll('h2,h3')];
+  const major=all.filter(el=>el.tagName==='H2');
+  const steps=major.length>=2?major:all;
+  if(steps.length<2)return;
+  const nav=document.createElement('div');
+  nav.className='route-map';
+  nav.setAttribute('role','navigation');
+  nav.setAttribute('aria-label','Разделы регламента');
+  steps.forEach((heading,index)=>{
+    const link=document.createElement('button');
+    link.type='button';
+    const number=document.createElement('b');
+    number.textContent=String(index+1).padStart(2,'0');
+    link.append(number,heading.textContent.trim().replace(/^(?:\d+[.)]|#+)\s*/,''));
+    link.onclick=()=>{
+      heading.tabIndex=-1;
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:'start'});
+    };
+    nav.append(link);
+  });
+  reader.before(nav);
+}
+
+async function uploadPictures(range,files) {
+  const q=this.quill,form=q.root.closest('form');
+  if(!form || form.dataset.busy)return;
+  const button=form.querySelector('button[type=submit]'),message=form.querySelector('.feedback');
+  if(button.disabled)return;
+  form.dataset.busy='1';
+  button.disabled=true;
+  q.disable();
+  message.textContent='Загружаем изображение…';
+  let index=range.index;
+  try {
+    for(const file of files){
+      if(file.size>3145728)throw Error('Размер одного изображения до 3 МБ.');
+      const data=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.onerror=()=>reject(Error('Не удалось прочитать файл.'));
+        reader.readAsDataURL(file);
+      });
+      const response=await fetch('/api/images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data})});
+      if(!response.ok)throw Error(response.status===401?'Войдите в базу заново.':'Не удалось загрузить изображение. Выберите PNG, JPG или WebP до 3 МБ.');
+      const {url}=await response.json();
+      const Delta=Quill.import('delta');
+      const change=new Delta().retain(index);
+      if(index && q.getText(index-1,1)!=='\n')change.insert('\n');
+      change.insert({image:url}).insert('\n');
+      q.updateContents(change,'api');
+      index=change.length();
+    }
+    message.textContent='';
+  } catch(e){message.textContent=e.message}
+  finally {
+    q.enable();
+    delete form.dataset.busy;
+    button.disabled=false;
+    if(form.isConnected)q.setSelection(index,0,'silent');
+  }
+}
+
 function richText(node, article, toolbar) {
   const quill = new Quill(node, {
     theme:'snow',
     readOnly:!toolbar,
-    formats:['size','bold','italic','underline','strike','list','header'],
-    modules:{ toolbar:toolbar || false }
+    formats:['size','bold','italic','underline','strike','list','header','image'],
+    modules:{
+      toolbar:toolbar || false,
+      uploader:{mimetypes:['image/png','image/jpeg','image/webp'],handler:uploadPictures},
+      clipboard:{matchers:[['IMG',(img,delta)=>/^\/api\/images\?id=[a-f0-9-]{36}$/.test(img.getAttribute('src'))?delta:new (Quill.import('delta'))()]]}
+    }
   });
   if(article?.ops) quill.setContents(article.ops);
   else if(article) quill.setText(article.body);
+  if(isGuide(article) && !article.ops?.some(op=>op.attributes?.header)) styleGuide(quill);
   if(toolbar) {
     quill.root.setAttribute('role','textbox');
     quill.root.setAttribute('aria-multiline','true');
@@ -79,7 +191,10 @@ function showArticle(article) {
       </dialog>
     </article>`;
   const reader=main.querySelector('.reader');
-  if(article.ops) richText(reader,article);
+  if(article.ops || isGuide(article)) {
+    richText(reader,article);
+    if(isGuide(article)) guideMap(reader);
+  }
   else reader.textContent=article.body;
   const dialog=main.querySelector('dialog');
   const confirm=dialog.querySelector('.confirm-remove');
@@ -157,9 +272,11 @@ function editor(raw,article){
         <button type="button" class="ql-strike" title="Зачёркнутый"></button>
         <button type="button" class="ql-list" value="ordered" title="Нумерованный список"></button>
         <button type="button" class="ql-list" value="bullet" title="Маркированный список"></button>
+        <button type="button" class="ql-image" title="Вставить изображение"></button>
         <button type="button" class="ql-clean" title="Убрать оформление"></button>
       </div>
       <div class="writing"></div>
+      <small class="media-note">Вставьте скриншот из буфера или выберите изображение на панели. JPG, PNG или WebP до 3 МБ.</small>
     </div>
     <div class="feedback" role="alert"></div>
     <div class="actions">
@@ -179,6 +296,7 @@ function editor(raw,article){
  if(article)form.elements.title.value=article.title;
  form.onsubmit=async e=>{
    e.preventDefault();
+   if(button.disabled)return;
    const title=form.elements.title.value.trim(),body=quill.getText().trim();
    const message=form.querySelector('.feedback');
    const ops=quill.getContents().ops;

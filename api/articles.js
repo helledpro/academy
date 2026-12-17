@@ -58,6 +58,9 @@ function validFormatting(ops, body) {
   )
     return false;
   for (const op of ops) {
+    if (typeof op?.insert?.image === 'string' &&
+        /^\/api\/images\?id=[a-f0-9-]{36}$/.test(op.insert.image) &&
+        Object.keys(op.insert).length === 1 && Object.keys(op).length === 1) continue;
     if (
       typeof op?.insert !== 'string' ||
       Object.keys(op).some((key) => !['attributes', 'insert'].includes(key))
@@ -80,7 +83,7 @@ function validFormatting(ops, body) {
   }
   return (
     ops
-      .map((op) => op.insert)
+      .map((op) => typeof op.insert === 'string' ? op.insert : '')
       .join('')
       .trim() === body
   );
