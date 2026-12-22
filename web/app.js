@@ -108,6 +108,22 @@ function guideMap(reader){
   reader.before(nav);
 }
 
+class PrivateClip extends Quill.import('blots/block/embed') {
+  static blotName='clip';
+  static tagName='VIDEO';
+  static create(url){
+    const player=super.create();
+    if(/^\/api\/videos\?id=[a-f0-9-]{36}$/.test(url))player.setAttribute('src',url);
+    player.controls=true;
+    player.playsInline=true;
+    player.preload='metadata';
+    player.style.cssText='display:block;max-width:100%;max-height:68vh;margin:1.2em auto;border-radius:16px;background:#17141e';
+    player.setAttribute('aria-label','Видео к статье');
+    return player;
+  }
+  static value(node){return node.getAttribute('src')}
+}
+Quill.register(PrivateClip);
 async function uploadPictures(range,files) {
   const q=this.quill,form=q.root.closest('form');
   if(!form || form.dataset.busy)return;
@@ -116,24 +132,25 @@ async function uploadPictures(range,files) {
   form.dataset.busy='1';
   button.disabled=true;
   q.disable();
-  message.textContent='Загружаем изображение…';
+  message.textContent='Загружаем файл…';
   let index=range.index;
   try {
     for(const file of files){
-      if(file.size>3145728)throw Error('Размер одного изображения до 3 МБ.');
+      const video=file.type==='video/mp4';
+      if(file.size>3145728)throw Error('Размер файла до 3 МБ.');
       const data=await new Promise((resolve,reject)=>{
         const reader=new FileReader();
         reader.onload=()=>resolve(reader.result.split(',')[1]);
         reader.onerror=()=>reject(Error('Не удалось прочитать файл.'));
         reader.readAsDataURL(file);
       });
-      const response=await fetch('/api/images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data})});
-      if(!response.ok)throw Error(response.status===401?'Войдите в базу заново.':'Не удалось загрузить изображение. Выберите PNG, JPG или WebP до 3 МБ.');
+      const response=await fetch(video?'/api/videos':'/api/images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data})});
+      if(!response.ok)throw Error(response.status===401?'Войдите в базу заново.':video?'Не удалось загрузить видео. Выберите MP4 до 3 МБ.':'Не удалось загрузить изображение. Выберите PNG, JPG или WebP до 3 МБ.');
       const {url}=await response.json();
       const Delta=Quill.import('delta');
       const change=new Delta().retain(index);
       if(index && q.getText(index-1,1)!=='\n')change.insert('\n');
-      change.insert({image:url}).insert('\n');
+      change.insert(video?{clip:url}:{image:url}).insert('\n');
       q.updateContents(change,'api');
       index=change.length();
     }
@@ -151,10 +168,19 @@ function richText(node, article, toolbar) {
   const quill = new Quill(node, {
     theme:'snow',
     readOnly:!toolbar,
-    formats:['size','bold','italic','underline','strike','list','header','image'],
+    formats:['size','bold','italic','underline','strike','list','header','image','clip'],
     modules:{
-      toolbar:toolbar || false,
-      uploader:{mimetypes:['image/png','image/jpeg','image/webp'],handler:uploadPictures},
+      toolbar:toolbar ? {container:toolbar,handlers:{clip(){
+        const input=document.createElement('input');
+        input.type='file';
+        input.accept='video/mp4';
+        const range=this.quill.getSelection(true);
+        input.onchange=()=>{
+          if(input.files.length)uploadPictures.call(this,range,input.files);
+        };
+        input.click();
+      }}} : false,
+      uploader:{mimetypes:['image/png','image/jpeg','image/webp','video/mp4'],handler:uploadPictures},
       clipboard:{matchers:[['IMG',(img,delta)=>/^\/api\/images\?id=[a-f0-9-]{36}$/.test(img.getAttribute('src'))?delta:new (Quill.import('delta'))()]]}
     }
   });
@@ -273,10 +299,11 @@ function editor(raw,article){
         <button type="button" class="ql-list" value="ordered" title="Нумерованный список"></button>
         <button type="button" class="ql-list" value="bullet" title="Маркированный список"></button>
         <button type="button" class="ql-image" title="Вставить изображение"></button>
+        <button type="button" class="ql-clip" title="Вставить видео MP4" style="width:auto;font-weight:600">▶ MP4</button>
         <button type="button" class="ql-clean" title="Убрать оформление"></button>
       </div>
       <div class="writing"></div>
-      <small class="media-note">Вставьте скриншот из буфера или выберите изображение на панели. JPG, PNG или WebP до 3 МБ.</small>
+      <small class="media-note">Вставьте скриншот из буфера или выберите файл на панели. JPG, PNG, WebP или видео MP4 до 3 МБ.</small>
     </div>
     <div class="feedback" role="alert"></div>
     <div class="actions">

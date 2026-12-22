@@ -58,6 +58,9 @@ function validFormatting(ops, body) {
   )
     return false;
   for (const op of ops) {
+    if (typeof op?.insert?.clip === 'string' &&
+        /^\/api\/videos\?id=[a-f0-9-]{36}$/.test(op.insert.clip) &&
+        Object.keys(op.insert).length === 1 && Object.keys(op).length === 1) continue;
     if (typeof op?.insert?.image === 'string' &&
         /^\/api\/images\?id=[a-f0-9-]{36}$/.test(op.insert.image) &&
         Object.keys(op.insert).length === 1 && Object.keys(op).length === 1) continue;
