@@ -96,6 +96,7 @@ const same = (a, b) =>
   a &&
   b &&
   a.section === b.section &&
+  a.secondary === b.secondary &&
   a.title === b.title &&
   a.body === b.body &&
   isDeepStrictEqual(a.ops, b.ops);
@@ -130,6 +131,12 @@ export default async function articles(req, res) {
       title: deleting ? title : title.trim(),
       body: deleting ? body : body.trim(),
     };
+    const {secondary} = req.body;
+    if (secondary !== undefined) {
+      if (!Number.isInteger(secondary) || secondary < 0 || secondary > 7 || secondary === section)
+        return res.status(400).end();
+      article.secondary = secondary;
+    }
     if (req.body.ops !== undefined) {
       if (!validFormatting(req.body.ops, article.body.trim()))
         return res.status(400).end();

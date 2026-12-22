@@ -13,7 +13,7 @@ let requiresLogin=true;
 let loadError=false;
 const vectors=new Map();
 function prepareArticle(row){
-  return {...row, groups:[row.section],summary:row.body.split('\n')[0].slice(0,120),status:'approved'};
+  return {...row, groups:[row.section,row.secondary].filter(Number.isInteger),summary:row.body.split('\n')[0].slice(0,120),status:'approved'};
 }
 const main=document.querySelector('main');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -34,10 +34,10 @@ function rank(q){const tokens=[...new Set(words(q))],v=Array(30).fill(0);for(con
 }
 const score=vectors.get(a.id).reduce((r,x,j)=>r+x*v[j]/(norm||1),0)+.45*hit/tokens.length+.65*tokens.filter(w=>title.includes(w)).length/tokens.length;return {a,score,hit}}).filter(r=>r.hit&&r.score>.26).sort((a,b)=>b.score-a.score).slice(0,4)}
 function showResults(q){document.querySelector('#question').value=q;const res=rank(q),el=document.querySelector('#results');if(!res.length){if(!articles.length){el.innerHTML='<div class="notice">В базе пока нет статей. <a href="#new">Добавить первую статью</a></div>';return}el.innerHTML='<div class="notice">В базе не нашлось ответа. Уточните вопрос или выберите раздел ниже.</div>';return}const a=res[0].a,w=words(q);const paragraphs=a.body.split(/\n\s*\n/);const ranked=paragraphs.map((p,i)=>({p,i,s:w.filter(t=>words(p).includes(t)).length})).sort((x,y)=>y.s-x.s||x.i-y.i);el.innerHTML='<div class="answer"><h2>Из материалов базы</h2><p>'+esc(ranked[0].p)+'</p><a href="#article/'+a.groups[0]+'/'+a.id+'">'+esc(a.title)+'</a>'+(a.status!=='approved'?'<div class="sub">Материал на согласовании</div>':'')+'</div>'+(res.length>1?'<h2>По теме</h2><div class="rows">'+res.slice(1).map(r=>row(r.a,r.a.groups[0])).join('')+'</div>':'')}
-function render(){if(requiresLogin){login();return}const [route,raw,id]=location.hash.slice(1).split('/'),g=Number(raw),s=sections[g],a=articles.find(x=>x.id===id);if(loadError){main.innerHTML='<div class="wide notice">Не удалось загрузить базу. <button id="retry">Повторить</button></div>';document.querySelector('#retry').onclick=load;return}if(route==='edit'&&a){editor(String(a.section),a);return}if(route==='new'){editor(raw);return}if(route==='section'&&s){main.innerHTML='<section class="wide"><a class="crumb" href="#sections">Все разделы</a>'+icon(g)+'<h1>'+s[0]+'</h1><p>'+s[1]+'</p><a class="navbtn section-add" href="#new/'+g+'">+ Добавить статью</a><div class="rows">'+(articles.some(a=>a.section===g)?'':'<p class="empty">В этом разделе пока нет статей.</p>')+articles.filter(a=>a.groups.includes(g)).map(a=>row(a,g)).join('')+'</div></section>'}else if(route==='article'&&a){showArticle(a)}else{home();if(route==='search'){try{showResults(decodeURIComponent(raw||''))}catch{}}if(route==='sections'){document.querySelector('#sections').scrollIntoView();return}if(route==='ask')document.querySelector('#question').focus()}scrollTo({top:0,behavior:'instant'})}
+function render(){if(requiresLogin){login();return}const [route,raw,id]=location.hash.slice(1).split('/'),g=Number(raw),s=sections[g],a=articles.find(x=>x.id===id);if(loadError){main.innerHTML='<div class="wide notice">Не удалось загрузить базу. <button id="retry">Повторить</button></div>';document.querySelector('#retry').onclick=load;return}if(route==='edit'&&a){editor(String(a.section),a);return}if(route==='new'){editor(raw);return}if(route==='section'&&s){main.innerHTML='<section class="wide"><a class="crumb" href="#sections">Все разделы</a>'+icon(g)+'<h1>'+s[0]+'</h1><p>'+s[1]+'</p><a class="navbtn section-add" href="#new/'+g+'">+ Добавить статью</a><div class="rows">'+(articles.some(a=>a.groups.includes(g))?'':'<p class="empty">В этом разделе пока нет статей.</p>')+articles.filter(a=>a.groups.includes(g)).map(a=>row(a,g)).join('')+'</div></section>'}else if(route==='article'&&a){showArticle(a,g)}else{home();if(route==='search'){try{showResults(decodeURIComponent(raw||''))}catch{}}if(route==='sections'){document.querySelector('#sections').scrollIntoView();return}if(route==='ask')document.querySelector('#question').focus()}scrollTo({top:0,behavior:'instant'})}
 
-function articleData({id,section,title,body,ops}) {
-  return {id,section,title,body,ops};
+function articleData({id,section,secondary,title,body,ops}) {
+  return {id,section,secondary,title,body,ops};
 }
 
 function isGuide(article) {
@@ -195,11 +195,12 @@ function richText(node, article, toolbar) {
   return quill;
 }
 
-function showArticle(article) {
+function showArticle(article,group) {
+  const origin=article.groups.includes(group)?group:article.section;
   main.innerHTML=`
     <article class="wide article">
       <div class="article-nav">
-        <a href="#section/${article.section}">Раздел / ${sections[article.section][0]}</a>
+        <a href="#section/${origin}">Раздел / ${sections[origin][0]}</a>
         <a href="#edit/${article.section}/${article.id}">Редактировать</a>
         <button class="remove">Удалить</button>
       </div>
@@ -207,7 +208,7 @@ function showArticle(article) {
       <div class="reader"></div>
       <dialog aria-labelledby="remove-title">
         <h2 id="remove-title">Удалить статью?</h2>
-        <p>"${esc(article.title)}" исчезнет из раздела и поиска. Восстановить её на сайте будет нельзя.</p>
+        <p>"${esc(article.title)}" исчезнет из всех разделов и поиска. Восстановить её на сайте будет нельзя.</p>
         <div role="alert" class="feedback"></div>
         <div class="actions">
           <button class="cancel" autofocus>Отмена</button>
@@ -279,6 +280,10 @@ function editor(raw,article){
       <option value="">Выберите раздел</option>
       ${sections.map((s,i)=>`<option value="${i}" ${String(i)===group?'selected':''}>${s[0]}</option>`).join('')}
     </select></label>
+    <label>Дополнительный раздел<select name="secondary">
+      <option value="">Не выбран</option>
+      ${sections.map((s,i)=>`<option value="${i}" ${article?.secondary===i?'selected':''}>${s[0]}</option>`).join('')}
+    </select></label>
     <label>Название<input name="title" maxlength="180" required></label>
     <div class="compose">
       <strong>Текст статьи</strong>
@@ -314,6 +319,13 @@ function editor(raw,article){
  </section>`;
  scrollTo(0,0);
  const form=main.querySelector('form'),button=form.querySelector('button[type=submit]');
+ const {section,secondary}=form.elements;
+ const syncSections=()=>{
+   if(secondary.value===section.value)secondary.value='';
+   for(const option of secondary.options)option.disabled=!!option.value && option.value===section.value;
+ };
+ section.onchange=syncSections;
+ syncSections();
  const toolbar=form.querySelector('.tools');
  const quill=richText(form.querySelector('.writing'),article,toolbar);
  toolbar.querySelectorAll('button[title]').forEach(b=>b.setAttribute('aria-label',b.title));
@@ -333,7 +345,7 @@ function editor(raw,article){
    }
    button.disabled=true;button.textContent='Сохраняем…';message.textContent='';
    try{
-     const response=await fetch('/api/articles',{method:article?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,section:Number(form.elements.section.value),title,body,ops,previous:article?articleData(article):undefined})});
+     const response=await fetch('/api/articles',{method:article?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,section:Number(section.value),secondary:secondary.value===''?undefined:Number(secondary.value),title,body,ops,previous:article?articleData(article):undefined})});
      if([404,409].includes(response.status) && article){
        message.textContent='Статья изменилась или удалена. Скопируйте свои правки и обновите страницу.';
        return;
