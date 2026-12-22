@@ -171,9 +171,8 @@ function richText(node, article, toolbar) {
     formats:['size','bold','italic','underline','strike','list','header','image','clip'],
     modules:{
       toolbar:toolbar ? {container:toolbar,handlers:{clip(){
-        const input=document.createElement('input');
-        input.type='file';
-        input.accept='video/mp4';
+        const input=toolbar.closest('form').querySelector('.clip-file');
+        input.value='';
         const range=this.quill.getSelection(true);
         input.onchange=()=>{
           if(input.files.length)uploadPictures.call(this,range,input.files);
@@ -302,6 +301,7 @@ function editor(raw,article){
         <button type="button" class="ql-clip" title="Вставить видео MP4" style="width:auto;font-weight:600">▶ MP4</button>
         <button type="button" class="ql-clean" title="Убрать оформление"></button>
       </div>
+      <input type="file" class="clip-file" accept="video/mp4" hidden style="display:none">
       <div class="writing"></div>
       <small class="media-note">Вставьте скриншот из буфера или выберите файл на панели. JPG, PNG, WebP или видео MP4 до 3 МБ.</small>
     </div>
