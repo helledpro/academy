@@ -116,7 +116,7 @@ export default async function articles(req, res) {
       !/^[0-9a-f-]{36}$/.test(id) ||
       !Number.isInteger(section) ||
       section < 0 ||
-      section > 7 ||
+      section > 8 ||
       typeof title !== 'string' ||
       !title.trim() ||
       title.length > 180 ||
@@ -133,7 +133,7 @@ export default async function articles(req, res) {
     };
     const {secondary} = req.body;
     if (secondary !== undefined) {
-      if (!Number.isInteger(secondary) || secondary < 0 || secondary > 7 || secondary === section)
+      if (!Number.isInteger(secondary) || secondary < 0 || secondary > 8 || secondary === section)
         return res.status(400).end();
       article.secondary = secondary;
     }
